@@ -1,0 +1,38 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "MIT"
+
+[[mods]]
+    modId = "nekororewards"
+    version = "${version}"
+    displayName = "Nekoro Rewards"
+    logoFile = "assets/nekororewards/icon.png"
+    logoBlur = false
+    authors = "Alolan Xardas"
+    description = '''
+Daily, weekly, monthly, special day, play time and skill level rewards with a calendar screen, all set in config files.
+'''
+
+[[dependencies.nekororewards]]
+    modId = "neoforge"
+    type = "required"
+    versionRange = "[21.1,)"
+    ordering = "NONE"
+    side = "BOTH"
+
+[[dependencies.nekororewards]]
+    modId = "minecraft"
+    type = "required"
+    versionRange = "[1.21.1,1.22)"
+    ordering = "NONE"
+    side = "BOTH"
+
+[[mixins]]
+    config = "nekororewards.mixins.json"
+
+[[dependencies.nekororewards]]
+    modId = "nekorolibrary"
+    type = "required"
+    versionRange = "[2,)"
+    ordering = "NONE"
+    side = "BOTH"

@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "id": "nekororewards",
+  "version": "${version}",
+  "name": "Nekoro Rewards",
+  "description": "Daily, weekly, monthly, special day, play time and skill level rewards with a calendar screen, all set in config files.",
+  "authors": [
+    "Alolan Xardas"
+  ],
+  "license": "MIT",
+  "icon": "assets/nekororewards/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "dev.xardas.nekororewards.fabric.NekoroRewardsFabric"
+    ],
+    "client": [
+      "dev.xardas.nekororewards.fabric.NekoroRewardsFabricClient"
+    ]
+  },
+  "mixins": [
+    "nekororewards.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*",
+    "nekorolibrary": ">=2"
+  }
+}
