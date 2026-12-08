@@ -35,11 +35,17 @@ final class DefaultFiles {
             """;
 
     static final String DAILY = """
-            // Nekoro Rewards: a reward for every day the player is online (see minutes_online_per_day in settings.json).
+            // Nekoro Rewards: a reward for every day the player is online (see minutes_online_per_day in settings.json),
+            // and rewards for time online on the same day. Leave "reward" out to give only the "online" ones.
             """ + REWARD_HELP + """
             {
               "enabled": true,
-              "reward": { "pool": "basic", "rolls": 1 }
+              "reward": { "pool": "basic", "rolls": 1 },
+              // rewards for minutes online today, counted again every day:
+              //   "minutes": after how many minutes, "every": repeat it every so many minutes (0: once), "until": the
+              //   last minute it repeats at, e.g. { "minutes": 20, "every": 20, "until": 600, "reward": { "pool": "basic" } }
+              //   gives a reward after 20, 40, 60 ... 600 minutes online
+              "online": []
             }
             """;
 

@@ -19,10 +19,13 @@ public final class NekoroRewards {
     public static void reload(net.minecraft.core.HolderLookup.Provider registries) {
         RewardsConfig.load();
         Pools.load(RewardsConfig.dir().resolve("pools"));
+        Lootboxes.load(RewardsConfig.dir().resolve("lootboxes"));
         ItemText.clearReported();
         if (registries != null) {
             RewardsConfig.get().validate(registries);
             Pools.validate(registries);
+            Lootboxes.validate(registries);
+            ItemText.reportMissingMods();
         }
         PlayerRewards.configChanged();
     }

@@ -39,8 +39,10 @@ public final class ClientRewards {
     public static boolean known;
     static List<Tab> tabs = List.of();
     public static int waiting;
-    static int todayTicks, needTicks, playedMinutes;
+    static int todayTicks, needTicks, playedMinutes, nextTicks = -1;
     static boolean counted;
+    /** The reward list of the lootbox shown now, and the result of the last opening (LootboxScreen). */
+    static CompoundTag lootInfo, lootResult;
     /** Client ticks since the last data came, to count the minutes of today on. */
     static int ticksSince;
 
@@ -78,6 +80,14 @@ public final class ClientRewards {
 
     public static void receive(CompoundTag data) {
         Minecraft mc = Minecraft.getInstance();
+        if (data.contains("lootbox_info")) {
+            lootInfo = data.getCompound("lootbox_info");
+            return;
+        }
+        if (data.contains("lootbox_result")) {
+            lootResult = data.getCompound("lootbox_result");
+            return;
+        }
         if (data.contains("confirm")) {
             CompoundTag ask = data.getCompound("confirm");
             int id = ask.getInt("id"), option = ask.getInt("option");
@@ -108,6 +118,7 @@ public final class ClientRewards {
         waiting = data.getInt("waiting");
         todayTicks = data.getInt("today_ticks");
         needTicks = data.getInt("need_ticks");
+        nextTicks = data.contains("next_ticks") ? data.getInt("next_ticks") : -1;
         counted = data.getBoolean("counted");
         playedMinutes = data.getInt("played_minutes");
         ticksSince = 0;
@@ -115,6 +126,17 @@ public final class ClientRewards {
         if (data.getBoolean("open") && mc.player != null && !(mc.screen instanceof RewardsScreen)) {
             mc.setScreen(new RewardsScreen(null));
         }
+    }
+
+    /** Minutes until the next reward of today (day counting or time online); -1 when none comes today. */
+    static int nextMinutes() {
+        if (nextTicks < 0) return -1;
+        return Math.max(1, (nextTicks - todayTicks - ticksSince + 1199) / 1200);
+    }
+
+    /** Minutes online today. */
+    static int onlineMinutes() {
+        return (todayTicks + ticksSince) / 1200;
     }
 
     /** Minutes still needed online today before the day counts; 0 when it counted. */

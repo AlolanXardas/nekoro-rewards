@@ -12,6 +12,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 /**
  * What the rewards screen shows, built on the server: one tab per kind of reward, each with tiles. A tile is
@@ -36,13 +38,56 @@ public final class RewardsView {
         boolean counted = data.countedToday();
 
         // daily: waiting ones, then today
-        if (cfg.daily != null) {
+        // the next reward of today: the day counting (daily, weekly, monthly, special day) or time online
+        int nextAt = -1;
+        if (!counted && (cfg.daily != null || !cfg.weekly.isEmpty() || cfg.monthlyOn() || !cfg.special.isEmpty())) {
+            nextAt = cfg.minutesPerDay * 1200;
+        }
+        for (RewardsConfig.Timed t : cfg.dailyOnline) {
+            int at = t.minutes() * 1200;
+            if (at > data.todayTicks()) {
+                if (nextAt < 0 || at < nextAt) nextAt = at;
+                break;
+            }
+        }
+        root.putInt("next_ticks", nextAt);
+
+        // daily: waiting ones, then today, then the rewards for time online today
+        if (cfg.daily != null || !cfg.dailyOnline.isEmpty()) {
             Tab tab = new Tab("daily", data, reg);
             String key = "daily:" + date;
-            Pending today = data.pendingFor("daily", key);
-            tab.others(Set.of(key));
-            if (today != null) tab.tile(today);
-            else tab.tile("daily", date.getMonthValue(), date.getDayOfMonth(), "", data.earned(key) ? CLAIMED : TODAY, cfg.daily, 0);
+            Set<String> keys = new HashSet<>();
+            keys.add(key);
+            for (RewardsConfig.Timed t : cfg.dailyOnline) keys.add(PlayerRewards.onlineKey(date, t));
+            tab.others(keys);
+            if (cfg.daily != null) {
+                Pending today = data.pendingFor("daily", key);
+                if (today != null) tab.tile(today);
+                else tab.tile("daily", date.getMonthValue(), date.getDayOfMonth(), "", data.earned(key) ? CLAIMED : TODAY, cfg.daily, 0);
+            }
+            for (RewardsConfig.Timed t : cfg.dailyOnline) {
+                String k = PlayerRewards.onlineKey(date, t);
+                Pending p = data.pendingFor("daily", k);
+                if (p != null) tab.tile(p);
+                else tab.tile("online", t.minutes(), 0, "", data.earned(k) ? CLAIMED : FUTURE, t.reward(), 0);
+            }
+            tabs.add(tab.save());
+        }
+        // lootboxes: one tile per box (opened in its own screen)
+        if (!Lootboxes.all().isEmpty()) {
+            Tab tab = new Tab("lootboxes", data, reg);
+            for (Lootboxes.Box b : Lootboxes.all()) {
+                ItemStack icon = ItemText.parse(reg, b.icon());
+                RewardOption o = new RewardOption(b.name(), icon.isEmpty() ? new ItemStack(Items.CHEST) : icon.copyWithCount(1),
+                        List.of(), 0, List.of(), List.of());
+                CompoundTag t = Tab.base("lootbox", b.order(), 0, b.id(), FUTURE, 0);
+                t.putInt("id", -1);
+                t.putBoolean("choice", false);
+                ListTag options = new ListTag();
+                options.add(o.save(reg, false));
+                t.put("options", options);
+                tab.tiles.add(t);
+            }
             tabs.add(tab.save());
         }
         // weekly: the 7 (or more) days of the current week
@@ -223,7 +268,7 @@ public final class RewardsView {
             tiles.add(t);
         }
 
-        private static CompoundTag base(String kind, int a, int b, String s, int state, int have) {
+        static CompoundTag base(String kind, int a, int b, String s, int state, int have) {
             CompoundTag t = new CompoundTag();
             t.putString("kind", kind);
             t.putInt("a", a);

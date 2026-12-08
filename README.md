@@ -1,6 +1,7 @@
 # Nekoro Rewards
 
-Daily, weekly, monthly, special day and play time rewards, with a calendar. With Nekoro RPG, rewards for skill levels
+Daily, weekly, monthly, special day and play time rewards, with a calendar, and lootboxes that show every reward with
+its chance. With Nekoro RPG, rewards for skill levels
 too. This is an early version, and many parts will change.
 
 Made for my Nekoro Pokemon modpack, but it works with any mods. It needs Nekoro Library.

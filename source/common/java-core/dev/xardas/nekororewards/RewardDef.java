@@ -88,11 +88,14 @@ public final class RewardDef {
             if (!stack.isEmpty()) stacks.add(stack);
         }
         List<String> randomList = new ArrayList<>();
+        List<String> cmds = new ArrayList<>(commands);
         for (PoolRoll p : pools) {
             if (roll) {
                 for (int i = 0; i < p.rolls; i++) {
-                    ItemStack stack = Pools.roll(registries, p.pool, random);
-                    if (!stack.isEmpty()) merge(stacks, stack);
+                    Pools.Rolled r = Pools.rollAny(registries, p.pool, random);
+                    if (r == null) continue;
+                    if (!r.stack().isEmpty()) merge(stacks, r.stack());
+                    if (!r.command().isEmpty()) cmds.add(r.command());
                 }
             } else {
                 randomList.add(p.pool + ":" + p.rolls);
@@ -106,7 +109,7 @@ public final class RewardDef {
         }
         if (iconStack.isEmpty()) iconStack = new ItemStack(xp > 0 ? Items.EXPERIENCE_BOTTLE : Items.CHEST);
         iconStack.setCount(1);
-        return new RewardOption(name, iconStack, stacks, xp, List.copyOf(commands), randomList);
+        return new RewardOption(name, iconStack, stacks, xp, List.copyOf(cmds), randomList);
     }
 
     /** Rolled items of the same kind are put together (3 rolls of 2 coins = 6 coins). */

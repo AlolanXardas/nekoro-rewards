@@ -36,7 +36,7 @@ public final class PlayerRewards {
     private long weekLastDay = Long.MIN_VALUE;
     private int monthProgress;
     private long monthLastDay = Long.MIN_VALUE;
-    /** Keys of everything earned (daily:<date>, month:<yyyy-MM>:<day>, special:<date>, play:<minutes>, level:...). */
+    /** Keys of everything earned (daily:<date>, online:<date>:<minutes>, month:<yyyy-MM>:<day>, special:<date>, play:<minutes>, level:...). */
     private final Set<String> earned = new HashSet<>();
     private final List<Pending> pending = new ArrayList<>();
     private int nextId = 1;
@@ -126,6 +126,10 @@ public final class PlayerRewards {
         }
         todayTicks += 20;
         if (countedDay != today && todayTicks >= cfg.minutesPerDay * 1200) countDay(player, date);
+        for (RewardsConfig.Timed t : cfg.dailyOnline) {
+            if (t.minutes() * 1200 > todayTicks) break;
+            earn(player, "daily", onlineKey(date, t), "online", t.minutes(), 0, "", t.reward());
+        }
         playtime(player, cfg);
         if (ticks % 100 == 0) levels(player, cfg);
 
@@ -229,6 +233,10 @@ public final class PlayerRewards {
         dirty = true;
     }
 
+    static String onlineKey(LocalDate date, RewardsConfig.Timed t) {
+        return "online:" + date + ":" + t.minutes() + (t.index() > 0 ? "#" + t.index() : "");
+    }
+
     private static String monthKey(LocalDate date, int day) {
         return String.format("month:%04d-%02d:%d", date.getYear(), date.getMonthValue(), day);
     }
@@ -238,6 +246,7 @@ public final class PlayerRewards {
         String month = String.format("month:%04d-%02d:", today.getYear(), today.getMonthValue());
         String year = "special:" + today.getYear() + "-";
         earned.removeIf(k -> (k.startsWith("daily:") && !k.equals("daily:" + today))
+                || (k.startsWith("online:") && !k.startsWith("online:" + today + ":"))
                 || (k.startsWith("month:") && !k.startsWith(month))
                 || (k.startsWith("special:") && !k.startsWith(year)));
     }

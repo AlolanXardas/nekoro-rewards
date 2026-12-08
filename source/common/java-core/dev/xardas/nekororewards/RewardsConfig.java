@@ -15,7 +15,12 @@ import com.google.gson.JsonObject;
 /** All files in config/Nekoro/Rewards/: settings and one file per kind of reward. */
 public final class RewardsConfig {
     /** A play time reward: after this many minutes played. */
-    public record Timed(int minutes, RewardDef reward) { }
+    /** index: 0 for the first reward at that minute, 1, 2... for more rewards at the same minute (daily online). */
+    public record Timed(int minutes, int index, RewardDef reward) {
+        public Timed(int minutes, RewardDef reward) {
+            this(minutes, 0, reward);
+        }
+    }
 
     /** A skill level reward: "total" (all skills together), a skill id, or "any" (every skill on its own). */
     public record LevelReward(String skill, int level, RewardDef reward) { }
@@ -29,6 +34,8 @@ public final class RewardsConfig {
     public boolean notify = true;
 
     public RewardDef daily;
+    /** Rewards for time online on the current day (daily.json "online"), sorted by minutes. */
+    public List<Timed> dailyOnline = List.of();
     public boolean weeklyResetOnMiss;
     public List<RewardDef> weekly = List.of();
     public boolean monthlyCalendar = true;
@@ -63,7 +70,10 @@ public final class RewardsConfig {
         c.notify = JsonFile.bool(settings, "notify", true);
 
         JsonObject daily = JsonFile.read(dir.resolve("daily.json"), DefaultFiles.DAILY);
-        if (JsonFile.bool(daily, "enabled", true)) c.daily = RewardDef.parse(daily.get("reward"));
+        if (JsonFile.bool(daily, "enabled", true)) {
+            c.daily = RewardDef.parse(daily.get("reward"));
+            c.dailyOnline = online(daily);
+        }
 
         JsonObject weekly = JsonFile.read(dir.resolve("weekly.json"), DefaultFiles.WEEKLY);
         if (JsonFile.bool(weekly, "enabled", true)) {
@@ -148,6 +158,7 @@ public final class RewardsConfig {
     void validate(net.minecraft.core.HolderLookup.Provider registries) {
         List<RewardDef> all = new ArrayList<>();
         if (daily != null) all.add(daily);
+        for (Timed t : dailyOnline) all.add(t.reward());
         all.addAll(weekly);
         all.addAll(monthlyDays);
         all.addAll(monthlyDates.values());
@@ -157,6 +168,28 @@ public final class RewardsConfig {
         for (LevelReward l : levels) all.add(l.reward());
         if (totalEveryReward != null) all.add(totalEveryReward);
         for (RewardDef def : all) def.validate(registries);
+    }
+
+    /** daily.json "online": [{ "minutes": 20, "every": 20, "until": 600, "reward": {...} }]; "every" repeats it. */
+    private static List<Timed> online(JsonObject o) {
+        // several entries may give a reward at the same minute (every 20 minutes and every hour): all of them count
+        Map<Integer, List<RewardDef>> byMinute = new TreeMap<>();
+        for (JsonObject e : JsonFile.objects(o, "online")) {
+            RewardDef def = RewardDef.parse(e.get("reward"));
+            int first = JsonFile.integer(e, "minutes", 0);
+            if (def == null || first <= 0) continue;
+            int every = JsonFile.integer(e, "every", 0);
+            int until = every > 0 ? Math.min(JsonFile.integer(e, "until", first), 24 * 60) : first;
+            for (int m = first; m <= until; m += Math.max(every, 1)) {
+                byMinute.computeIfAbsent(m, k -> new ArrayList<>()).add(def);
+                if (every <= 0) break;
+            }
+        }
+        List<Timed> out = new ArrayList<>();
+        byMinute.forEach((m, defs) -> {
+            for (int i = 0; i < defs.size(); i++) out.add(new Timed(m, i, defs.get(i)));
+        });
+        return out;
     }
 
     private static List<RewardDef> list(JsonObject o, String key) {

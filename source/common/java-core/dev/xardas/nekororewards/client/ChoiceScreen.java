@@ -32,6 +32,11 @@ public final class ChoiceScreen extends NekoroMenu {
 
 
     @Override
+    protected void initMenu() {
+        addTopButton(FlatButton.symbol(0, 0, BUTTON, "←", Component.translatable("nekororewards.screen.back"), b -> onClose()));
+    }
+
+    @Override
     protected Component header() {
         return Component.translatable("nekororewards.choice.title").append(" · ").append(Label.of(tile.kind(), tile.a(), tile.b(), tile.s()));
     }

@@ -28,8 +28,16 @@ import net.minecraft.world.item.ItemStack;
  * times ("pool" + "rolls") and gets one entry per roll.
  */
 public final class Pools {
-    /** One entry: an item text (or #tag for a random item of the tag), its count and its weight. */
-    public record Entry(String item, int min, int max, int weight) { }
+    /** One entry: an item text (or #tag for a random item of the tag), its count and its weight; or a command
+     *  ({player} = the player) with a name and an icon item for the screen (e.g. a Pokemon). */
+    public record Entry(String item, int min, int max, int weight, String command, String name, String icon) {
+        boolean isCommand() {
+            return !command.isEmpty();
+        }
+    }
+
+    /** What one roll gave: a stack, or a command with its name and icon. */
+    public record Rolled(ItemStack stack, String command, String name, String icon) { }
 
     public record Pool(String name, String icon, List<Entry> entries) {
         int totalWeight() {
@@ -61,7 +69,8 @@ public final class Pools {
                     List<Entry> entries = new ArrayList<>();
                     for (JsonObject e : JsonFile.objects(o, "entries")) {
                         String item = JsonFile.string(e, "item", "");
-                        if (item.isEmpty()) continue;
+                        String command = JsonFile.string(e, "command", "");
+                        if (item.isEmpty() && command.isEmpty()) continue;
                         int min = 1, max = 1;
                         JsonElement count = e.get("count");
                         if (count != null && count.isJsonArray()) {
@@ -73,7 +82,8 @@ public final class Pools {
                         } else {
                             min = max = 0; // the count of the item text
                         }
-                        entries.add(new Entry(item, Math.max(0, min), Math.max(min, max), Math.max(1, JsonFile.integer(e, "weight", 1))));
+                        entries.add(new Entry(item, Math.max(0, min), Math.max(min, max), Math.max(1, JsonFile.integer(e, "weight", 1)),
+                                command, JsonFile.string(e, "name", ""), JsonFile.string(e, "icon", "")));
                     }
                     loaded.put(name, new Pool(name, JsonFile.string(o, "icon", "minecraft:chest"), List.copyOf(entries)));
                 }
@@ -86,30 +96,55 @@ public final class Pools {
 
     static void validate(HolderLookup.Provider registries) {
         for (Pool pool : pools.values()) {
-            for (Entry e : pool.entries) if (!e.item.startsWith("#")) ItemText.parse(registries, e.item);
+            for (Entry e : pool.entries) if (!e.isCommand() && !e.item.startsWith("#")) ItemText.parse(registries, e.item);
             ItemText.parse(registries, pool.icon);
         }
     }
 
-    /** One roll: a stack, or EMPTY when the pool is missing or the picked item does not exist. */
+    /** One roll: a stack, or EMPTY when the pool is missing or the picked item does not exist (commands are skipped). */
     public static ItemStack roll(HolderLookup.Provider registries, String poolName, RandomSource random) {
+        Rolled r = rollAny(registries, poolName, random);
+        return r == null ? ItemStack.EMPTY : r.stack();
+    }
+
+    /** One roll of items or commands; null when the pool is missing or has nothing usable. */
+    public static Rolled rollAny(HolderLookup.Provider registries, String poolName, RandomSource random) {
         Pool pool = get(poolName);
         if (pool == null) {
             NekoroRewards.LOGGER.warn("Nekoro Rewards: no pool \"{}\" in config/Nekoro/Rewards/pools", poolName);
-            return ItemStack.EMPTY;
+            return null;
         }
-        // entries of mods that are not installed are skipped, the others share their weight
-        List<Entry> usable = new ArrayList<>();
-        for (Entry e : pool.entries) if (!stack(registries, e, random).isEmpty()) usable.add(e);
+        List<Entry> usable = usable(registries, pool);
         int total = 0;
         for (Entry e : usable) total += e.weight;
-        if (total <= 0) return ItemStack.EMPTY;
+        if (total <= 0) return null;
         int pick = random.nextInt(total);
         for (Entry e : usable) {
             pick -= e.weight;
-            if (pick < 0) return stack(registries, e, random);
+            if (pick < 0) {
+                if (e.isCommand()) return new Rolled(ItemStack.EMPTY, e.command, e.name, e.icon);
+                return new Rolled(stack(registries, e, random), "", "", "");
+            }
         }
-        return ItemStack.EMPTY;
+        return null;
+    }
+
+    /** Entries of mods that are not installed are skipped, the others share their weight. */
+    public static List<Entry> usable(HolderLookup.Provider registries, Pool pool) {
+        List<Entry> usable = new ArrayList<>();
+        RandomSource random = RandomSource.create(0);
+        for (Entry e : pool.entries) {
+            // a command counts only when its icon item exists, so commands of a mod that is not installed are left out
+            if (e.isCommand() ? e.icon.isEmpty() || !ItemText.parse(registries, e.icon).isEmpty() : !stack(registries, e, random).isEmpty()) usable.add(e);
+        }
+        return usable;
+    }
+
+    /** The stack of an item entry with its smallest count (for lists on the screen). */
+    public static ItemStack sample(HolderLookup.Provider registries, Entry e) {
+        ItemStack stack = stack(registries, e, RandomSource.create(0));
+        if (!stack.isEmpty() && e.max > 0) stack.setCount(Math.max(1, e.min));
+        return stack;
     }
 
     private static ItemStack stack(HolderLookup.Provider registries, Entry e, RandomSource random) {
@@ -137,7 +172,9 @@ public final class Pools {
             //           item of an item tag; items of mods that are not installed are left out
             //   "count": a number or [min, max] (leave it out to use the count of "item")
             //   "weight": how likely it is compared with the other entries (default 1)
-            //   "icon": the item shown for "random from this pool" before the reward is earned
+            //   "command", "name", "icon": instead of "item", a command run by the server ({player} = the player's name)
+            //           with the name and icon shown for it; left out when the icon item does not exist
+            //   "icon" of the pool: the item shown for "random from this pool" before the reward is earned
             {
               "icon": "minecraft:chest",
               "entries": [

@@ -93,6 +93,7 @@ public final class RewardsScreen extends NekoroMenu implements NekoroMenu.Root {
             case "special" -> Items.CAKE;
             case "playtime" -> Items.CLOCK;
             case "levels" -> Items.EXPERIENCE_BOTTLE;
+            case "lootboxes" -> Items.ENDER_CHEST;
             default -> Items.CHEST;
         };
     }
@@ -117,9 +118,9 @@ public final class RewardsScreen extends NekoroMenu implements NekoroMenu.Root {
         return contentLeft() + (contentWidth() - (cols * TILE_W + (cols - 1) * GAP)) / 2;
     }
 
-    /** The line about today's online time above the tiles, when it is shown. */
+    /** The line "Next reward in ... minutes" above the tiles, when a reward still comes today. */
     private int noteHeight() {
-        return !ClientRewards.counted && ClientRewards.needTicks > 0 ? 14 : 0;
+        return ClientRewards.nextMinutes() > 0 ? 14 : 0;
     }
 
     @Override
@@ -149,8 +150,9 @@ public final class RewardsScreen extends NekoroMenu implements NekoroMenu.Root {
         }
         int top = contentTop() - scroll;
         if (noteHeight() > 0) {
-            g.drawCenteredString(font, Component.translatable("nekororewards.screen.today_left", ClientRewards.minutesLeft()),
-                    middle, top, 0xC0A060);
+            int next = ClientRewards.nextMinutes();
+            g.drawCenteredString(font, next == 1 ? Component.translatable("nekororewards.screen.next_one")
+                    : Component.translatable("nekororewards.screen.next", next), middle, top, 0xC0A060);
         }
         ClientRewards.Tab tab = current();
         ClientRewards.Tile hovered = tileAt(mouseX, mouseY);
@@ -208,8 +210,9 @@ public final class RewardsScreen extends NekoroMenu implements NekoroMenu.Root {
         Component label = shortLabel(tile);
         g.pose().pushPose();
         g.pose().translate(x + TILE_W / 2f, y + 28, 300);
-        g.pose().scale(0.75f, 0.75f, 1);
         int w = font.width(label);
+        float scale = Math.min(0.75f, (TILE_W - 4f) / Math.max(1, w));
+        g.pose().scale(scale, scale, 1);
         g.drawString(font, label, -w / 2, 0, tile.state() == RewardsView.CLAIMED ? 0x808080 : 0xFFFFFF);
         g.pose().popPose();
     }
@@ -226,12 +229,19 @@ public final class RewardsScreen extends NekoroMenu implements NekoroMenu.Root {
             case "daily", "date", "special" -> Label.date(t.a(), t.b());
             case "day" -> Component.translatable("nekororewards.label.day", t.a());
             case "play" -> Component.translatable("nekororewards.short.play", Label.hours(t.a()));
+            case "online" -> Component.literal(Label.shortTime(t.a()));
+            case "lootbox" -> Component.literal(t.options().isEmpty() ? t.s() : t.options().get(0).name().replaceAll("(?i) lootbox$", ""));
             default -> Component.translatable("nekororewards.short.level", t.a());
         };
     }
 
     private List<Component> tooltip(ClientRewards.Tile t) {
         List<Component> lines = new ArrayList<>();
+        if (t.kind().equals("lootbox")) {
+            lines.add(Component.literal(t.options().isEmpty() ? t.s() : t.options().get(0).name()).withStyle(ChatFormatting.WHITE));
+            lines.add(Component.translatable("nekororewards.lootbox.click").withStyle(ChatFormatting.GREEN));
+            return lines;
+        }
         lines.add(Label.of(t.kind(), t.a(), t.b(), t.s()).copy().withStyle(ChatFormatting.WHITE));
         switch (t.state()) {
             case RewardsView.CLAIMABLE -> lines.add(Component.translatable(t.choice() ? "nekororewards.state.choose" : "nekororewards.state.claim")
@@ -242,7 +252,10 @@ public final class RewardsScreen extends NekoroMenu implements NekoroMenu.Root {
                     ? Component.translatable("nekororewards.state.today_done")
                     : Component.translatable("nekororewards.state.today", ClientRewards.minutesLeft())).withStyle(ChatFormatting.GOLD));
             default -> {
-                if (t.kind().equals("play")) {
+                if (t.kind().equals("online")) {
+                    lines.add(Component.translatable("nekororewards.state.online", Label.time(ClientRewards.onlineMinutes()), Label.time(t.a()))
+                            .withStyle(ChatFormatting.GRAY));
+                } else if (t.kind().equals("play")) {
                     lines.add(Component.translatable("nekororewards.state.played", Label.hours(ClientRewards.playedMinutes), Label.hours(t.a()))
                             .withStyle(ChatFormatting.GRAY));
                 } else if (t.have() > 0 || t.kind().equals("skill") || t.kind().equals("total") || t.kind().equals("every")) {
@@ -306,6 +319,11 @@ public final class RewardsScreen extends NekoroMenu implements NekoroMenu.Root {
         if (super.mouseClicked(mouseX, mouseY, button)) return true;
         if (button == 0 && ClientRewards.known) {
             ClientRewards.Tile tile = tileAt(mouseX, mouseY);
+            if (tile != null && tile.kind().equals("lootbox")) {
+                playClick();
+                minecraft.setScreen(new LootboxScreen(this, tile.s(), tile.options().isEmpty() ? tile.s() : tile.options().get(0).name()));
+                return true;
+            }
             if (tile != null && tile.state() == RewardsView.CLAIMABLE && tile.id() >= 0) {
                 playClick();
                 if (tile.choice()) minecraft.setScreen(new ChoiceScreen(this, tile));
